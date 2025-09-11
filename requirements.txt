@@ -1,0 +1,18 @@
+# Backend
+fastapi
+uvicorn[standard]
+
+# Frontend
+streamlit
+
+# Core AI & Utilities
+langchain
+langchain-google-genai
+langchain-openai
+python-dotenv
+requests
+python-multipart
+# For reading PDF files
+pypdf
+# For reading DOCX files
+python-docx
