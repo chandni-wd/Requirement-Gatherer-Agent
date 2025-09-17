@@ -45,7 +45,7 @@ st.header("1. Document Ingestion")
 # Primary Presales Document
 presales_doc = st.file_uploader(
     "Upload the main Presales or Scope of Work (SOW) Document",
-    type=['pdf', 'docx'],
+    type=['pdf', 'docx', 'xlsx', 'xls'],
     accept_multiple_files=False # This is the single, primary document
 )
 
@@ -67,7 +67,7 @@ for i in range(st.session_state.additional_doc_count):
     )
     additional_file = st.file_uploader(
         f"Upload Additional Document #{i+1}",
-        type=['pdf', 'docx'],
+        type=['pdf', 'docx', 'xlsx', 'xls'],
         key=f"doc_upload_{i}" # Unique key
     )
     # Only add the document to our list if a file has actually been uploaded
@@ -87,25 +87,34 @@ st.markdown("---")
 
 # --- Action Button & Backend Communication ---
 if st.button("Generate Intelligence Brief", type="primary", use_container_width=True):
-    # 1. Validate that essential inputs are provided
-    if not client_name or not industry or not presales_doc:
-        st.warning("Please provide Client Name, Industry, and the main Presales Document.")
+    # 1. Validate that essential inputs are provided with explicit checks
+    missing_fields = []
+    if not client_name or not client_name.strip():
+        missing_fields.append("Client Name")
+    if not industry or not industry.strip():
+        missing_fields.append("Industry")
+    if not presales_doc:
+        missing_fields.append("Presales Document")
+
+    if missing_fields:
+        st.warning("Missing: " + ", ".join(missing_fields) + ". Please provide the required fields.")
     else:
         # 2. Prepare data and files for the API call
         with st.spinner("Connecting to the backend and generating the brief... This may take a moment."):
             backend_url = "http://127.0.0.1:8000/api/v1/generate-brief"
 
-            # Prepare the text fields payload
-            data_payload = {
-                "client_name": client_name,
-                "industry": industry,
-                "ba_input": ba_input,
-            }
+            # Prepare the text fields payload using a list of tuples so
+            # repeated keys like 'additional_explanations' are sent correctly
+            data_payload = [
+                ('client_name', client_name),
+                ('industry', industry),
+                ('ba_input', ba_input),
+            ]
 
             # Prepare the files payload in the format requests expects for 'multipart/form-data'
             # Format: ('field_name', (filename, file_content, content_type))
             files_payload = [
-                ('presales_doc', (presales_doc.name, presales_doc.getvalue(), presales_doc.type))
+                ('presales_doc', (presales_doc.name, presales_doc.getvalue(), presales_doc.type or 'application/octet-stream'))
             ]
 
             # Add additional docs and their explanations to the payloads
@@ -113,15 +122,16 @@ if st.button("Generate Intelligence Brief", type="primary", use_container_width=
             for doc in additional_docs:
                 additional_explanations_list.append(doc["explanation"])
                 files_payload.append(
-                    ('additional_docs', (doc['file'].name, doc['file'].getvalue(), doc['file'].type))
+                    ('additional_docs', (doc['file'].name, doc['file'].getvalue(), doc['file'].type or 'application/octet-stream'))
                 )
             
-            # The key 'additional_explanations' must match the backend endpoint parameter
-            data_payload['additional_explanations'] = additional_explanations_list
+            # Append each explanation as a separate field with the same name
+            for exp in additional_explanations_list:
+                data_payload.append(('additional_explanations', exp))
 
             # 3. Make the API call to the FastAPI backend
             try:
-                response = requests.post(url=backend_url, data=data_payload, files=files_payload)
+                response = requests.post(url=backend_url, data=data_payload, files=files_payload, timeout=120)
                 response.raise_for_status()
 
                 # Get the response from the backend
@@ -131,6 +141,8 @@ if st.button("Generate Intelligence Brief", type="primary", use_container_width=
                 # Store the actual brief in the session state
                 st.session_state.intelligence_brief = backend_response.get("brief")
 
+            except requests.exceptions.Timeout:
+                st.error("Request timed out while waiting for the backend. Please try again or check the logs.")
             except requests.exceptions.RequestException as e:
                 st.error(f"Failed to connect to the backend. Please ensure it is running. Error: {e}")
             except Exception as e:

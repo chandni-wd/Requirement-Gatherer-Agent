@@ -16,3 +16,7 @@ python-multipart
 pypdf
 # For reading DOCX files
 python-docx
+# For reading Excel files
+pandas
+openpyxl
+xlrd
