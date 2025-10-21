@@ -1,6 +1,7 @@
 # Backend
 fastapi
 uvicorn[standard]
+sqlalchemy
 
 # Frontend
 streamlit

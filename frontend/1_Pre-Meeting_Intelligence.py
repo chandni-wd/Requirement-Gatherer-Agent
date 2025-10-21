@@ -9,6 +9,56 @@ st.set_page_config(
     layout="wide"
 )
 
+# --- Global Styles (Formatting only) ---
+st.markdown(
+    """
+    <style>
+    /* Card-like sections */
+    .app-section { 
+        padding: 16px; 
+        border: 1px solid #e6e6e6; 
+        border-radius: 10px; 
+        background: #ffffff; 
+        box-shadow: 0 1px 2px rgba(0,0,0,.04); 
+        margin-bottom: 16px; 
+    }
+    /* Subtle helper text */
+    .app-subtle { color: #5f6368; font-size: 0.9rem; }
+    /* Badge styling for inline metadata */
+    .app-badge { 
+        display: inline-block; 
+        padding: 4px 10px; 
+        border-radius: 999px; 
+        background: #dcf5da; 
+        color: #334155; 
+        border: 1px solid #c7d2fe; 
+        margin-right: 8px; 
+        margin-bottom: 4px;
+        font-weight: 600;
+    }
+    /* Buttons */
+    .stButton>button { 
+        border-radius: 8px; 
+        height: 42px; 
+        font-weight: 600; 
+    }
+    /* File uploader */
+    div[data-testid="stFileUploader"] { 
+        border: 1px dashed #cbd5e1; 
+        border-radius: 10px; 
+        padding: 8px; 
+        background: #fafafa;
+    }
+    /* Textareas */
+    textarea { border-radius: 8px !important; }
+    /* Headings spacing */
+    .stMarkdown h1, .stMarkdown h2 { margin-bottom: 0.5rem; }
+    .section-title { margin-bottom: 8px; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 # --- Initialize Session State ---
 # We use session_state to keep track of how many additional document slots to show.
 # This state persists across reruns of the script (which happens on every user interaction).
@@ -33,11 +83,14 @@ with st.sidebar:
     st.info("Provide core project details here. Upload documents and add specific instructions in the main area.")
 
 # --- Main Page Area ---
-st.title("Pre-Meeting Intelligence")
-st.write(f"### Client: `{client_name}`")
-st.write(f"### Industry: `{industry}`")
+st.title("📝 Pre-Meeting Intelligence")
+# Inline metadata badges (formatting only)
+st.markdown(
+    f"<span class='app-badge'>Client: { (client_name or '—') }</span>"
+    f"<span class='app-badge'>Industry: { (industry or '—') }</span>",
+    unsafe_allow_html=True,
+)
 st.markdown("---")
-
 
 # --- Document Upload Section ---
 st.header("1. Document Ingestion")
@@ -73,7 +126,6 @@ for i in range(st.session_state.additional_doc_count):
     # Only add the document to our list if a file has actually been uploaded
     if additional_file:
         additional_docs.append({"explanation": doc_explanation, "file": additional_file})
-
 
 # --- BA Input Section ---
 st.markdown("---")
@@ -131,7 +183,7 @@ if st.button("Generate Intelligence Brief", type="primary", use_container_width=
 
             # 3. Make the API call to the FastAPI backend
             try:
-                response = requests.post(url=backend_url, data=data_payload, files=files_payload, timeout=120)
+                response = requests.post(url=backend_url, data=data_payload, files=files_payload, timeout=500)
                 response.raise_for_status()
 
                 # Get the response from the backend
@@ -152,4 +204,6 @@ if st.button("Generate Intelligence Brief", type="primary", use_container_width=
 # Checks if the intelligence brief exists in the session state and displays it.
 if st.session_state.intelligence_brief:
     st.header("Your Generated Intelligence Brief")
-    st.markdown(st.session_state.intelligence_brief)
+    # Use an expander with a larger container to ensure long content renders fully
+    with st.expander("Show/Hide Brief", expanded=True):
+        st.markdown(st.session_state.intelligence_brief)
