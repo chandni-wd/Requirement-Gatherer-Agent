@@ -1,7 +1,8 @@
 from fastapi import FastAPI
 from backend.api import router as v1_router
-from backend.meeting_api import router as meeting_router  # (New)
-from backend.models import create_db_and_tables          # (New)
+from backend.meeting_api import router as meeting_router
+from backend.scope_api import router as scope_router
+from backend.models import create_db_and_tables
 
 # ------------------------
 # Initialize DB on startup
@@ -17,7 +18,10 @@ app = FastAPI(title="Requirement Agent API")
 app.include_router(v1_router, prefix="/api/v1")
 
 # Meeting-related API routes
-app.include_router(meeting_router, prefix="/api/v1/meetings")  # (New)
+app.include_router(meeting_router, prefix="/api/v1/meetings")
+
+# Scope analysis API routes
+app.include_router(scope_router, prefix="/api/v1/scopes")
 
 # ------------------------
 # Root Endpoint

@@ -2,13 +2,16 @@ import os
 import json
 import logging
 import re
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from langchain_google_genai import ChatGoogleGenerativeAI
 import docx
 import pypdf
 import pandas as pd
 from io import BytesIO
 from dotenv import load_dotenv
+
+# Import the LLM logger
+from .llm_logger import log_llm_response
 
 # Load environment variables from a local .env file if present
 load_dotenv()
@@ -156,9 +159,28 @@ async def generate_intelligence_brief(
             # Optional batched discovery generation to prevent truncation for many sub-modules
             batched_mode = os.getenv("ENABLE_BATCHED_DISCOVERY", "1") != "0"
 
-            async def call_llm(text: str) -> str:
+            async def call_llm(text: str, metadata: Optional[Dict[str, Any]] = None) -> str:
+                # Log the prompt being sent to the LLM
+                metadata = metadata or {}
+                metadata.update({
+                    'client': client_name,
+                    'industry': industry,
+                    'model': model_name,
+                    'timestamp': pd.Timestamp.utcnow().isoformat()
+                })
+                
+                # Call the LLM
                 ai_message_local = await llm.ainvoke(text)
-                return getattr(ai_message_local, "content", "") or ""
+                response_content = getattr(ai_message_local, "content", "") or ""
+                
+                # Log the response
+                log_llm_response(
+                    prompt=text,
+                    response=response_content,
+                    metadata=metadata
+                )
+                
+                return response_content
 
             if not batched_mode:
                 logging.info("[CORE] Invoking LLM in single-shot mode...")
@@ -168,6 +190,12 @@ async def generate_intelligence_brief(
             else:
                 # a) Generate sections 1-4 in the first call to leave room for later content
                 logging.info("[CORE] Generating sections 1-4 (overview-only, no discovery)...")
+                metadata = {
+                    'stage': 'overview_generation',
+                    'model': model_name,
+                    'client': client_name,
+                    'industry': industry
+                }
                 overview_prompt = f"""
                 You are a senior Business Analyst assistant. Create ONLY sections 1 to 4 of the pre-meeting intelligence brief.
 
@@ -200,7 +228,7 @@ async def generate_intelligence_brief(
                 [Key risks and uncertainties identified]
                 """
                 # First, get the overview content
-                overview = await call_llm(overview_prompt)
+                overview = await call_llm(overview_prompt, metadata=metadata)
                 
                 # Then create a prompt to enumerate submodules
                 enumerate_prompt = f"""
@@ -217,7 +245,10 @@ async def generate_intelligence_brief(
                 Additional Documents:
                 {additional_docs_text}
                 """
-                submodules_json_text = await call_llm(enumerate_prompt)
+                # Get submodules with metadata
+                submodules_metadata = metadata.copy()
+                submodules_metadata['stage'] = 'submodule_enumeration'
+                submodules_json_text = await call_llm(enumerate_prompt, metadata=submodules_metadata)
                 submodules: List[str] = []
                 try:
                     submodules = json.loads(submodules_json_text)
@@ -299,6 +330,14 @@ async def generate_intelligence_brief(
 
                 logging.info("[CORE] Generating discovery questions for %d sub-modules (per-module tables)...", total)
                 for idx, name in enumerate(unique_submodules, start=1):
+                    # Prepare metadata for this submodule
+                    submodule_metadata = metadata.copy()
+                    submodule_metadata.update({
+                        'stage': 'discovery_questions',
+                        'submodule_index': idx,
+                        'submodule_name': name,
+                        'total_submodules': total
+                    })
                     table_prompt = f"""
                     For the sub-module below, output ONLY a two-column markdown table with headers 'S.No.' and 'Discovery Question'.
                     - Include exactly 4 rows of insightful, open-ended discovery questions focused on process, data, edge cases, and business impact.
@@ -307,7 +346,7 @@ async def generate_intelligence_brief(
 
                     Sub-module: {name}
                     """
-                    table_md = await call_llm(table_prompt)
+                    table_md = await call_llm(table_prompt, metadata=submodule_metadata)
                     heading = f"**({idx}) {name}**"
                     discovery_parts.append(f"{heading}\n\n{table_md.strip()}" )
 

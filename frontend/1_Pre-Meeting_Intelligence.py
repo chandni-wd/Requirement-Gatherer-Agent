@@ -138,7 +138,7 @@ ba_input = st.text_area(
 st.markdown("---")
 
 # --- Action Button & Backend Communication ---
-if st.button("Generate Intelligence Brief", type="primary", use_container_width=True):
+if st.button("Generate Intelligence Brief", type="primary", width='stretch'):
     # 1. Validate that essential inputs are provided with explicit checks
     missing_fields = []
     if not client_name or not client_name.strip():

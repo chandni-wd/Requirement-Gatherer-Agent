@@ -48,9 +48,8 @@ async def analyze_requirement_scope(sow_text: str, requirement_text: str) -> Dic
     SOW Text (truncated):
     {sow_text[:3000]}
 
-    Requirement:
+    Requirement to analyze:
     {requirement_text}
-
     """
 
     if llm:
@@ -142,3 +141,83 @@ async def analyze_requirement_scope(sow_text: str, requirement_text: str) -> Dic
         return {"scope_status": "Out of Scope", "justification": "Minimal overlap with SOW terminology."}
 
     return {"scope_status": "Needs Clarification", "justification": "Insufficient evidence to determine scope from SOW."}
+
+
+def analyze_transcript_against_sow(sow_text: str, transcript: str) -> list:
+    """
+    Analyze a meeting transcript against the SOW to extract and analyze requirements.
+    
+    Args:
+        sow_text: The Statement of Work text
+        transcript: Raw meeting transcript text
+        
+    Returns:
+        List of dictionaries, each containing a requirement and its analysis
+    """
+    llm = init_llm()
+    if not llm:
+        logging.error("LLM not initialized")
+        return []
+    
+    prompt = f"""
+    You are a Business Analyst reviewing a meeting transcript against a Statement of Work (SOW).
+    
+    TASKS:
+    1. Extract key requirements, user stories, or action items mentioned in the transcript.
+    2. For each requirement, determine if it is In Scope, Out of Scope, or Needs Clarification
+       based on the provided SOW.
+    3. For each requirement, provide a brief justification and relevant SOW citation.
+    
+    SOW CONTEXT (truncated):
+    {sow_text[:5000]}
+    
+    MEETING TRANSCRIPT (truncated):
+    {transcript[:10000]}
+    
+    INSTRUCTIONS:
+    - Focus on extracting clear requirements or user stories from the discussion.
+    - For each requirement, provide:
+      * A clear, concise description
+      * Scope status (In Scope, Out of Scope, Needs Clarification)
+      * Brief justification
+      * Relevant SOW citation (if any)
+    - If a requirement is ambiguous, mark it as "Needs Clarification"
+    - Group related requirements when appropriate
+    
+    Respond with a JSON array of requirements. Each requirement should have these fields:
+    {{
+      "text": "The requirement/user story text",
+      "module": "Relevant module/category (if mentioned)",
+      "scope_status": "In Scope | Out of Scope | Needs Clarification",
+      "justification": "Brief reasoning for the scope decision",
+      "sow_citation": "Relevant SOW excerpt or empty"
+    }}
+    """
+    
+    try:
+        response = llm.invoke(prompt)
+        requirements = json.loads(response.content)
+        
+        # Validate and clean the response
+        if not isinstance(requirements, list):
+            logging.error("LLM did not return a list of requirements")
+            return []
+            
+        valid_requirements = []
+        for req in requirements:
+            if not isinstance(req, dict) or 'text' not in req:
+                continue
+                
+            # Ensure required fields exist
+            req['module'] = req.get('module', 'General')
+            req['scope_status'] = req.get('scope_status', 'Needs Clarification')
+            req['justification'] = req.get('justification', 'No justification provided')
+            req['sow_citation'] = req.get('sow_citation', '')
+            
+            valid_requirements.append(req)
+            
+        return valid_requirements
+        
+    except Exception as e:
+        logging.error(f"Error in analyze_transcript_against_sow: {str(e)}")
+        return []

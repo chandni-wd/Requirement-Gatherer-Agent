@@ -1,13 +1,17 @@
 import os
 import json
 import logging
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 from io import BytesIO
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
 import re
+import pandas as pd
 
 from docx import Document  # python-docx must be installed
+
+# Import the LLM logger
+from .llm_logger import log_llm_response
 
 # Load .env and configure logging
 load_dotenv()
@@ -142,6 +146,14 @@ async def extract_speakers_llm(transcript: str) -> List[str]:
     llm = init_llm()
     if not llm:
         return []
+        
+    # Prepare metadata for logging
+    metadata = {
+        'stage': 'speaker_extraction',
+        'model': os.getenv("LLM_MODEL", "gemini-2.0-flash"),
+        'transcript_length': len(transcript),
+        'timestamp': pd.Timestamp.utcnow().isoformat()
+    }
 
     system_instructions = (
         "You extract ONLY human speaker names from meeting transcripts. "
@@ -158,8 +170,19 @@ async def extract_speakers_llm(transcript: str) -> List[str]:
     )
 
     try:
-        msg = await llm.ainvoke(system_instructions + "\n\n" + user_prompt)
+        # Combine system instructions and user prompt
+        full_prompt = system_instructions + "\n\n" + user_prompt
+        
+        # Call the LLM
+        msg = await llm.ainvoke(full_prompt)
         content = getattr(msg, "content", "").strip()
+        
+        # Log the response
+        log_llm_response(
+            prompt=full_prompt,
+            response=content,
+            metadata=metadata
+        )
         if not content:
             return []
         try:
@@ -199,10 +222,26 @@ async def analyze_transcript_text(
     """
     llm = init_llm()
 
-    async def call_llm_json(prompt_text: str) -> Any:
+    async def call_llm_json(prompt_text: str, metadata: Optional[Dict[str, Any]] = None) -> Any:
         try:
+            # Prepare metadata for logging
+            metadata = metadata or {}
+            metadata.update({
+                'stage': 'post_meeting_analysis',
+                'model': os.getenv("LLM_MODEL", "gemini-2.0-flash"),
+                'timestamp': pd.Timestamp.utcnow().isoformat()
+            })
+            
+            # Call the LLM
             msg_loc = await llm.ainvoke(prompt_text)
             content_loc = getattr(msg_loc, "content", "").strip()
+            
+            # Log the response
+            log_llm_response(
+                prompt=prompt_text,
+                response=content_loc,
+                metadata=metadata
+            )
             if not content_loc:
                 return None
             # Try direct JSON

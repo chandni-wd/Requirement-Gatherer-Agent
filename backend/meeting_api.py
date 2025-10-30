@@ -127,7 +127,8 @@ async def analyze_transcript_endpoint(
         project_id=project_id,
         session_number=session_number,
         mom=analysis_result.get("mom", ""),
-        analysis_json=json.dumps(analysis_result)
+        analysis_json=json.dumps(analysis_result),
+        transcript_text=transcript_text  # Save the transcript text
     )
     db.add(new_session)
     db.commit()
@@ -170,10 +171,39 @@ async def analyze_transcript_endpoint(
 # ------------------------
 # Endpoint: Get Sessions for a Project (KEEP)
 # ------------------------
-@router.get("/project/{project_id}/sessions")
+@router.get("/sessions")
 def get_project_sessions(project_id: int, db: Session = Depends(get_db)):
-    sessions = db.query(MeetingSession).filter(MeetingSession.project_id == project_id).all()
-    return [serialize_session(s) for s in sessions]
+    try:
+        # Check if project exists
+        project = db.query(Project).filter(Project.id == project_id).first()
+        if not project:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Project with ID {project_id} not found"
+            )
+            
+        # Query sessions
+        sessions = db.query(MeetingSession).filter(
+            MeetingSession.project_id == project_id
+        ).order_by(MeetingSession.session_number).all()
+        
+        # Log the number of sessions found for debugging
+        print(f"Found {len(sessions)} sessions for project {project_id}")
+        
+        # Return serialized sessions
+        return [serialize_session(s) for s in sessions]
+        
+    except Exception as e:
+        # Log the full error for debugging
+        print(f"Error in get_project_sessions: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        
+        # Return a more user-friendly error message
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error retrieving sessions for project {project_id}: {str(e)}"
+        )
 
 # ------------------------
 # Endpoint: Get Requirements for a Session (KEEP)

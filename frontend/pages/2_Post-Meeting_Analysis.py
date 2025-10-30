@@ -635,7 +635,10 @@ if "analysis_result" in st.session_state:
     with tab4:
         st.markdown("### Project History")
         try:
-            sessions_resp = requests.get(f"{MEETING_API_BASE}/project/{selected_project_id}/sessions")
+            sessions_resp = requests.get(
+                f"{MEETING_API_BASE}/sessions",
+                params={"project_id": selected_project_id}
+            )
             sessions_resp.raise_for_status()
             sessions = sessions_resp.json()
             if sessions:

@@ -30,6 +30,7 @@ class MeetingSession(Base):
     id = Column(Integer, primary_key=True, index=True)
     project_id = Column(Integer, ForeignKey("projects.id"))
     session_number = Column(Integer)
+    transcript_text = Column(Text)  # Store the meeting transcript
     mom = Column(Text)  # Minutes of Meeting
     analysis_json = Column(Text)  # Store the full AI analysis
 
@@ -65,3 +66,11 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 # ------------------------
 def create_db_and_tables():
     Base.metadata.create_all(bind=engine)
+
+# Database dependency
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
