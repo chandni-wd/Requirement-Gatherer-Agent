@@ -165,7 +165,7 @@ async def extract_speakers_llm(transcript: str) -> List[str]:
     )
 
     user_prompt = (
-        "Transcript:\n" + transcript[:8000] + ("\n..." if len(transcript) > 8000 else "") +
+        "Transcript:\n" + transcript +
         "\n\nOutput JSON schema (no prose, no code fences): {\"speakers\": [\"Name\", ...]}"
     )
 
@@ -277,10 +277,30 @@ async def analyze_transcript_text(
             logging.error("[POST-MEETING] LLM call failed: %s", e)
             return None
 
-    transcript_block = transcript[:8000] + ("..." if len(transcript) > 8000 else "")
-    discovery_block = json.dumps(discovery_plan, ensure_ascii=False)[:4000]
-    speaker_tags_block = json.dumps(speaker_tags, ensure_ascii=False)
-    sow_block = sow_text[:4000]
+    transcript_block = transcript
+    
+    # Convert SOW to JSON format if it's not already
+    try:
+        if isinstance(sow_text, str) and (sow_text.startswith('{') or sow_text.startswith('[')):
+            # If it looks like JSON, parse and re-serialize to ensure valid JSON
+            sow_json = json.loads(sow_text)
+            sow_block = json.dumps(sow_json, ensure_ascii=False, indent=2)
+        else:
+            # If it's plain text, create a simple JSON structure
+            sow_block = json.dumps({"sow_text": sow_text}, ensure_ascii=False, indent=2)
+    except (json.JSONDecodeError, TypeError):
+        # Fallback to plain text if conversion fails
+        sow_block = json.dumps({"sow_text": str(sow_text)}, ensure_ascii=False, indent=2)
+    
+    # Ensure discovery_plan is properly formatted JSON
+    if not isinstance(discovery_plan, (dict, list)):
+        try:
+            discovery_plan = json.loads(str(discovery_plan))
+        except (json.JSONDecodeError, TypeError):
+            discovery_plan = {"discovery_plan": str(discovery_plan)}
+    
+    discovery_block = json.dumps(discovery_plan, ensure_ascii=False, indent=2)
+    speaker_tags_block = json.dumps(speaker_tags, ensure_ascii=False, indent=2)
 
     aggregated: Dict[str, Any] = {
         "mom": "",
@@ -511,9 +531,7 @@ async def analyze_transcript_text(
                                 aggregated["mom"] = '\n'.join(mom_lines)
                                 logging.info("[POST-MEETING] Updated Action Items in MOM table")
                             
-                            # Debug: Log first 200 chars of action items
-                            preview = action_items[:200] + ('...' if len(action_items) > 200 else '')
-                            logging.info(f"[POST-MEETING] Action items preview: {preview}")
+                            logging.info("[POST-MEETING] Action items processed")
                         else:
                             logging.warning("[POST-MEETING] No valid action items text extracted")
                             # Add empty action items to the table

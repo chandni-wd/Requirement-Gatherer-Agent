@@ -22,12 +22,37 @@ def init_llm():
         logging.error("[SCOPE] Failed to init LLM: %s", e)
         return None
 
+def _format_sow_for_prompt(sow_text: str) -> str:
+    """Format SOW text for the prompt, handling both JSON and plain text."""
+    try:
+        # Try to parse as JSON
+        sow_data = json.loads(sow_text)
+        # If it's a dictionary, format it as a string
+        if isinstance(sow_data, dict):
+            formatted = []
+            for key, value in sow_data.items():
+                if isinstance(value, (list, dict)):
+                    value = json.dumps(value, indent=2)
+                formatted.append(f"{key}: {value}")
+            return "\n".join(formatted)
+        return str(sow_data)
+    except (json.JSONDecodeError, TypeError):
+        # If not valid JSON, return as plain text
+        return sow_text
+
 async def analyze_requirement_scope(sow_text: str, requirement_text: str) -> Dict[str, str]:
     """
     Compare requirement_text with sow_text to decide scope status.
+    
+    Args:
+        sow_text: The Statement of Work text, can be plain text or JSON string
+        requirement_text: The requirement text to analyze against the SOW
+        
+    Returns:
+        Dict containing scope_status, justification, and optional sow_citation
     """
-
     llm = init_llm()
+    formatted_sow = _format_sow_for_prompt(sow_text)
 
     prompt = f"""
     You are assisting a Senior Business Analyst.
@@ -36,7 +61,7 @@ async def analyze_requirement_scope(sow_text: str, requirement_text: str) -> Dic
     Compare the given requirement against the Statement of Work (SOW) and decide scope.
     - scope_status MUST be one of: In Scope, Out of Scope, Needs Clarification.
     - justification MUST be a concise reason.
-    - sow_citation SHOULD include a short quote/paraphrase from the SOW that supports the decision (empty only if truly unavailable).
+    - sow_citation SHOULD include a short quote/paraphrase from the SOW that supports the decision.
 
     Respond STRICTLY with JSON only (no preface, no markdown, no code fences):
     {{
@@ -45,8 +70,8 @@ async def analyze_requirement_scope(sow_text: str, requirement_text: str) -> Dic
       "sow_citation": "short quote from SOW or empty"
     }}
 
-    SOW Text (truncated):
-    {sow_text[:3000]}
+    SOW:
+    {formatted_sow}
 
     Requirement to analyze:
     {requirement_text}
@@ -108,7 +133,7 @@ async def analyze_requirement_scope(sow_text: str, requirement_text: str) -> Dic
                 # Return normalized result
                 return {
                     "scope_status": status,
-                    "justification": just if just else (cite[:160] + ("..." if len(cite) > 160 else ""))
+                    "justification": just if just else cite
                 }
         except Exception as e:
             logging.error("[SCOPE] LLM error: %s", e)
@@ -148,7 +173,7 @@ def analyze_transcript_against_sow(sow_text: str, transcript: str) -> list:
     Analyze a meeting transcript against the SOW to extract and analyze requirements.
     
     Args:
-        sow_text: The Statement of Work text
+        sow_text: The Statement of Work text (can be plain text or JSON string)
         transcript: Raw meeting transcript text
         
     Returns:
@@ -159,20 +184,24 @@ def analyze_transcript_against_sow(sow_text: str, transcript: str) -> list:
         logging.error("LLM not initialized")
         return []
     
+    # Format SOW for the prompt
+    formatted_sow = _format_sow_for_prompt(sow_text)
+    
     prompt = f"""
-    You are a Business Analyst reviewing a meeting transcript against a Statement of Work (SOW).
+    You are a Business Analyst reviewing meeting transcripts against a Scope of Work (SOW).
     
     TASKS:
     1. Extract key requirements, user stories, or action items mentioned in the transcript.
     2. For each requirement, determine if it is In Scope, Out of Scope, or Needs Clarification
        based on the provided SOW.
     3. For each requirement, provide a brief justification and relevant SOW citation.
+    Note: From the meeting transcripts, there could be conversations which are not relevant as a project user stories, so be smart to filter such conversations.
     
-    SOW CONTEXT (truncated):
-    {sow_text[:5000]}
+    SOW CONTEXT:
+    {formatted_sow}
     
-    MEETING TRANSCRIPT (truncated):
-    {transcript[:10000]}
+    MEETING TRANSCRIPT:
+    {transcript}
     
     INSTRUCTIONS:
     - Focus on extracting clear requirements or user stories from the discussion.

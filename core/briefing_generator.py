@@ -115,12 +115,7 @@ async def generate_intelligence_brief(
 
     # 3) Trim inputs defensively to avoid context overflow
     def _trim(text: str, limit: int, label: str) -> str:
-        if not isinstance(text, str):
-            return ""
-        if len(text) <= limit:
-            return text
-        logging.warning("[CORE] %s truncated from %d to %d chars to fit context.", label, len(text), limit)
-        return text[:limit] + f"\n\n[Note: {label} truncated due to size; upload fewer/lighter files or raise LLM_MAX_INPUT_CHARS]"
+        return text or ""
 
     # Reserve budget for system instructions; allocate roughly 70% to documents
     docs_budget = int(max_input_chars * 0.7)

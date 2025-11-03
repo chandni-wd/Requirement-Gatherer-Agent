@@ -83,7 +83,7 @@ with st.sidebar:
     st.info("Provide core project details here. Upload documents and add specific instructions in the main area.")
 
 # --- Main Page Area ---
-st.title("📝 Pre-Meeting Intelligence")
+st.title("🎯 Pre-Meeting Intelligence")
 # Inline metadata badges (formatting only)
 st.markdown(
     f"<span class='app-badge'>Client: { (client_name or '—') }</span>"

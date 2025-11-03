@@ -12,7 +12,7 @@ MEETING_API_BASE = "http://127.0.0.1:8000"
 # Page config
 st.set_page_config(
     page_title="Scope Gap Analysis",
-    page_icon="📊",
+    page_icon="📈",
     layout="wide"
 )
 
@@ -106,8 +106,7 @@ def display_scope_legend():
     legend = {
         "In Scope": "✅ Requirements that are within the project's scope",
         "Out of Scope": "❌ Requirements that are outside the project's scope",
-        "Needs Clarification": "❓ Requirements that need further clarification",
-        "Pending Analysis": "⏳ Requirements waiting to be analyzed"
+        "Needs Clarification": "❓ Requirements that need further clarification"
     }
     
     for status, description in legend.items():
@@ -250,15 +249,18 @@ def main():
             df = df[df['scope_status'] == selected_status]
         
         # Show summary stats
-        col1, col2, col3 = st.columns(3)
+        col1, col2, col3, col4 = st.columns(4)
         with col1:
             st.metric("Total Requirements", len(df))
         with col2:
             in_scope = len(df[df['scope_status'] == 'In Scope'])
-            st.metric("In Scope", in_scope)
+            st.metric("✅ In Scope", in_scope)
         with col3:
             out_of_scope = len(df[df['scope_status'] == 'Out of Scope'])
-            st.metric("Out of Scope", out_of_scope)
+            st.metric("❌ Out of Scope", out_of_scope)
+        with col4:
+            needs_clarification = len(df[df['scope_status'] == 'Needs Clarification'])
+            st.metric("❓ Needs Clarification", needs_clarification)
         
         # Display table with better formatting
         st.data_editor(

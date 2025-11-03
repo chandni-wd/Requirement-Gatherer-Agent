@@ -9,8 +9,8 @@ from docx import Document  # python-docx must be installed
 # ------------------------
 # Page Config
 # ------------------------
-st.set_page_config(layout="wide", page_icon="🧠", page_title="Post-Meeting Analysis")
-st.title("📝 Post-Meeting Analysis")
+st.set_page_config(layout="wide", page_icon="📝", page_title="Post-Meeting Analysis")
+st.title("🔍 Post-Meeting Analysis")
 
 # --- FIX START: Define separate API bases for clarity and correctness ---
 # General project routes (list, create) are under /api/v1/
@@ -356,7 +356,7 @@ if "analysis_result" in st.session_state:
 
     st.subheader("4. Analysis Dashboard")
     tab1, tab2, tab3, tab4 = st.tabs(
-        ["Minutes of Meeting", "Conversation Analysis", "New Requirements", "Project History"]
+        ["📋 Meeting Summary", "💬 Conversation Analysis", "📝 New Requirements", "📜 Project History"]
     )
 
     # ------------------------
@@ -477,6 +477,14 @@ if "analysis_result" in st.session_state:
         if 'provisional_data' not in st.session_state:
             st.session_state.provisional_data = result.get("provisional_user_stories", []).copy()
             st.session_state.last_updated = {}
+            # Store original LLM values for each requirement
+            st.session_state.original_values = {
+                idx: {
+                    'scope_status': req.get('scope_status', ''),
+                    'scope_justification': req.get('scope_justification', '')
+                }
+                for idx, req in enumerate(st.session_state.provisional_data)
+            }
 
         provisional = st.session_state.provisional_data
 
@@ -606,14 +614,23 @@ if "analysis_result" in st.session_state:
                     for idx in changed_indices:
                         # Get the original index (subtract 1 because we added 1 earlier)
                         original_idx = idx - 1
-                        status = edited_df.loc[idx, 'status']
-                        updates[original_idx] = {'status': status}
+                        old_status = st.session_state.df_previous.loc[idx, 'status']
+                        new_status = edited_df.loc[idx, 'status']
+                        updates[original_idx] = {'status': new_status}
                         
-                        if status == 'Confirmed':
+                        if new_status == 'Confirmed' and old_status != 'Confirmed':
+                            # When confirming, update scope status and justification
                             updates[original_idx].update({
                                 'scope_status': 'In Scope',
                                 'scope_justification': 'Manually confirmed by BA'
                             })
+                        elif new_status == 'Provisional' and old_status == 'Confirmed':
+                            # When reverting from Confirmed to Provisional, restore original values
+                            if 'original_values' in st.session_state and original_idx in st.session_state.original_values:
+                                updates[original_idx].update({
+                                    'scope_status': st.session_state.original_values[original_idx]['scope_status'],
+                                    'scope_justification': st.session_state.original_values[original_idx]['scope_justification']
+                                })
                     
                     # Apply updates to the original dataframe
                     for idx, update in updates.items():
