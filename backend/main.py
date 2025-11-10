@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from backend.api import router as v1_router
 from backend.meeting_api import router as meeting_router
 from backend.scope_api import router as scope_router
+from backend.user_story_api import router as user_story_router
 from backend.models import create_db_and_tables
 
 # ------------------------
@@ -22,6 +23,9 @@ app.include_router(meeting_router, prefix="/api/v1/meetings")
 
 # Scope analysis API routes
 app.include_router(scope_router, prefix="/api/v1/scopes")
+
+# User story generation API routes
+app.include_router(user_story_router, prefix="/api/v1")
 
 # ------------------------
 # Root Endpoint
